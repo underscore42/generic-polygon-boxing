@@ -3,15 +3,48 @@
 #define GPB_DATA_H
 #include "ngpc.h"
 
-#define FRAME_W 32
-#define FRAME_H 48
-#define N_SLOTS 24
+#define B_LIGHT 0
+#define B_MIDDLE 1
+#define B_HEAVY 2
+#define B_TALL 3
+#define B_STOCKY 4
+#define FRAME_W 48
+#define FRAME_H 56
+#define BOX_COLS 6
+#define N_SLOTS 42
+#define BOX_POOL 22
+#define HIPX 25
+#define N_BUILDS 5
 #define SLOT_EMPTY 0xFFFF
 #define F_ACTIVE 1
 #define F_NOHIT 2
 #define F_LOW 4
-typedef struct { u16 slot[24]; u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; } FRAME;
+#define F_RESET 8
+#define F_TELL 16
+#define F_GUARD 32
+typedef struct { u16 slot[42]; u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; } FRAME;
 typedef struct { u8 start; u8 n; u8 loop; } ANIM;
+typedef struct { u16 slot[21]; u8 box[4]; } FIG;
+#define FIG_W 24
+#define FIG_H 56
+#define FIG_COLS 3
+#define FIG_SLOTS 21
+#define FIG_HIPX 9
+#define BAG_X0 12
+#define FIG_POOL 12
+#define BAG_POOL 16
+#define N_FIG_TILES 166
+#define FIG_REF_WALK0 0
+#define FIG_REF_WALK1 1
+#define FIG_REF_STAND 2
+#define FIG_REF_UP 3
+#define FIG_REF_DOWN 4
+#define FIG_REF_BOX 5
+#define FIG_REF_WAVE 6
+#define FIG_GIRL 7
+#define FIG_BAG 13
+#define N_BAG 9
+#define BAG_REST 3
 #define A_STANCE 0
 #define A_STEP 1
 #define A_JAB 2
@@ -24,11 +57,17 @@ typedef struct { u8 start; u8 n; u8 loop; } ANIM;
 #define A_GETUP 9
 #define A_WIN 10
 #define A_LOSE 11
-#define N_ANIM 12
-#define N_FRAMES 46
-#define N_BOXER_TILES 1414
+#define A_POWER 12
+#define A_SIG_FLURRY 13
+#define A_SIG_HAY 14
+#define A_SIG_SHELL 15
+#define A_SIG_UPPER 16
+#define A_DAZED 17
+#define N_ANIM 18
+#define N_FRAMES 83
+#define N_BOXER_TILES 2644
 #define BG_BASE 72
-#define N_BG 13
+#define N_BG 16
 #define BG_CROWD_A 1
 #define BG_CROWD_B 2
 #define N_UI 65
@@ -41,6 +80,9 @@ typedef struct { u8 start; u8 n; u8 loop; } ANIM;
 #define FX_SPARK 2
 #define N_TONES 6
 #define FONT_CHARS "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/ :.+-'!<>"
+extern const u16 gym_map[19][20];
+extern const u16 fig_tiles[][8];
+extern const FIG figs[];
 extern const u16 boxer_tiles[][8];
 extern const FRAME * const build_frames[];
 extern const ANIM anims[];

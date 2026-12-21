@@ -12,13 +12,23 @@ sprite frames, so the game itself just copies tiles and moves sprites at 60 fps.
 
 ## Play
 
-1. **Make your boxer:** Left/Right picks the weight class (lightweight,
-   middleweight, heavyweight — each a different body, not just numbers),
-   Up/Down picks one of six skin tones.
-2. **The tournament:** round of 16, quarter-final, semi-final, final. Four
-   bouts against blue opponents in your weight class, each with their own
-   style: Kid Comet (quick jabber), Big Ruck (big hooks), Ironsides (blocks and
-   counters), The Champion (patient and sharp).
+From the title, pick **FIGHT** or **TRAIN**.
+
+1. **Make your boxer:** Up/Down picks a row, Left/Right changes it: weight
+   class (lightweight, middleweight, heavyweight — each a different body, not
+   just numbers), one of six skin tones, and the colour of your shorts and
+   gloves (red, blue, green, gold, purple, black, white).
+2. **The tournament** is open weight: round of 16, quarter-final, semi-final,
+   final. Each opponent has their own body and style: Kid Comet (light, quick
+   jabber), Big Ruck (short and stocky, big hooks), Ironsides (heavy, blocks
+   and counters), The Champion (tall with long reach, patient and sharp).
+   Later opponents defend more, counter more and throw combinations.
+   **Each one has a signature punch with a tell.** He flashes and holds the
+   wind-up: Kid Comet's flurry of jabs, Big Ruck's haymaker, Ironsides
+   hiding in his shell before a hook, the Champion's feint into an uppercut.
+   Duck it, block it or get out of range, and he's left **wide open** for a
+   couple of seconds: everything you land counts double. Let it land and it
+   hurts. Ducking slips everything except an uppercut.
 3. **A bout:** three rounds of 60 seconds. Knock him down three times in a
    round for a TKO, keep him down for the count for a KO, or go the distance
    and the judges score each round on damage.
@@ -31,25 +41,52 @@ sprite frames, so the game itself just copies tiles and moves sprites at 60 fps.
 | Down | Duck (jabs and hooks go over) |
 | Back (while he punches) | Block |
 | Left / Right | Step in and out |
+| A + B (power bar full) | Power punch |
 | A / B when knocked down | Mash to beat the count |
+| Option (in the gym) | Leave |
+| Left / Right while he's down | Walk away to a corner (no punching) |
 
 Every punch costs stamina (the green bar), and a miss costs more. A punch that
 lands while the other boxer is mid-swing is a counter: double damage.
 
+The white bar under your stamina is your **power bar**. Landing punches,
+counters, blocks and dodging a signature punch fill it. When it's full it
+flashes and **A + B** throws your power punch: a big wind-up hook that
+smashes through a guard.
+
+A ring girl in a red dress walks the round card across the front of the ring before
+each round, and a referee steps in to count every knockdown — he sends the
+other boxer away while he counts, says "BOX!" when you're back up, and waves
+it off for a knockout.
+
+**TRAIN** puts you in a gym with a heavy bag: no crowd, no opponent. Work
+on your combinations (hits close together count as a combo) and try the power
+punch. **Option** leaves the gym.
+
+![gym](screenshots/gym.gif)
+
 ## How it works
 
 - `tools/mkboxer.py` builds a boxer from about 30 boxes on a skeleton, poses
-  it for 46 animation frames, and renders each frame side-on at 32 × 48 in
-  three colours (lit skin, shaded skin, team colour). It does this for three
-  builds, one per weight class. Each frame is cut into a 4 × 6 grid of tiles;
-  empty tiles are skipped and repeats shared (1,414 tiles, 22 KB for all three
-  builds). The head, body and glove boxes for hit detection come from the same
+  it for 46 animation frames, and renders each frame side-on in a 48 × 56 box
+  in three colours (lit skin, shaded skin, team colour). It does this for five
+  builds: light, middle, heavy, tall and stocky. Each frame is cut into a 6 × 7
+  grid of tiles; empty tiles are skipped and repeats shared (2,450 tiles, 39 KB
+  for all five builds). The head, body and glove boxes for hit detection come from the same
   model.
 - Skin tone and red/blue are just palettes, chosen at run time.
-- On the NGPC each boxer is 24 sprites. When its frame changes, the new tiles
-  are copied into a back buffer and the sprites switched over.
+- Only a frame's non-empty tiles get sprites: at most 22 per boxer. Sprites
+  in front-to-back order: the hit spark, the referee or card girl (up to 13,
+  they're never on screen together), you, him, then the four shadow sprites:
+  62 of the 64. In the gym the heavy bag uses the second boxer's sprites. When a
+  boxer's frame changes, its tiles are copied, packed, into a back buffer and
+  the sprites switched over.
 - The ring is a single screen on scroll plane 2; the HUD is on plane 1.
-- Everything stays below tile 256 and on sprite palettes 0–3.
+- The referee, card girl and bag are rendered the same way (flat colours,
+  9 bag angles for the swing).
+- Everything stays below tile 256 and on sprite palettes 0–3: you, him, the
+  referee/card girl/bag, and shadows plus sparks.
+- The tell flash is a palette swap on the opponent's sprites.
 
 ```bash
 python3 tools/mkboxer.py          # boxers, ring, font -> src/gpb_data.c/.h, design/frames_*.png

@@ -25,8 +25,8 @@ from PIL import Image, ImageDraw
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, '..', 'src')
 DESIGN = os.path.join(HERE, '..', 'design')
-FW, FH = 32, 48                  # frame size in pixels (4 x 6 tiles)
-HIPX = 10                        # where the hip sits across the frame (facing right)
+FW, FH = 48, 56                  # frame size in pixels (6 x 7 tiles); only non-empty tiles get sprites
+HIPX = 25                        # where the hip sits across the frame (facing right)
 YAW = math.radians(26)           # turn the boxer a little towards the viewer
 LIGHT = np.array([0.45, 0.75, 0.5]); LIGHT /= np.linalg.norm(LIGHT)
 
@@ -187,11 +187,17 @@ POSE = {
     'win1': P(lean=0, hy=19.6, lupper=80, lfore=95, rupper=72, rfore=92, headlean=-12),
     'lose0': P(lean=22, headlean=20, lupper=-95, lfore=-90, rupper=-100, rfore=-92, hy=18.4),
     'lose1': P(lean=28, headlean=26, lupper=-98, lfore=-94, rupper=-102, rfore=-95, hy=18.0),
+    # the haymaker wind-up: lead arm drawn right back, body turned away
+    'haymk0': P(twist=42, lupper=-30, lfore=150, lean=-2, hy=18.6, headlean=4, fthigh=-74, bthigh=-110),
+    # dazed after a signature punch misses: arms down, head lolling
+    'dazed0': P(lean=-4, headlean=-16, lupper=-80, lfore=-40, rupper=-92, rfore=-55, hy=18.2),
+    'dazed1': P(lean=3, headlean=14, lupper=-86, lfore=-50, rupper=-88, rfore=-48, hy=18.0, hx=0.6),
 }
 
 # animations: (name, [(pose, hold frames, flags)], loop)
-# flags: 1 = active (the glove can hit), 2 = can't be hit, 4 = lowered head (duck)
-ACT = 1
+# flags: 1 = active (the glove can hit), 2 = can't be hit, 4 = lowered head (duck),
+#        8 = the punch can land again (flurries), 16 = the tell (he flashes), 32 = guard up
+ACT = 1; RST = 8; TELL = 16; GRD = 32
 ANIMS = [
     ('STANCE', [('guard0', 10, 0), ('guard1', 8, 0), ('guard2', 10, 0), ('guard1', 8, 0)], 1),
     ('STEP',   [('step0', 6, 0), ('guard0', 5, 0), ('step1', 6, 0), ('guard0', 5, 0)], 1),
@@ -205,8 +211,19 @@ ANIMS = [
     ('GETUP',  [('up0', 8, 2), ('up1', 8, 2), ('up2', 8, 2), ('up3', 8, 2), ('up4', 8, 2)], 0),
     ('WIN',    [('win0', 14, 2), ('win1', 14, 2)], 1),
     ('LOSE',   [('lose0', 20, 2), ('lose1', 20, 2)], 1),
+    # your power punch: a short wind-up, then everything behind the lead hand
+    ('POWER',  [('haymk0', 8, 0), ('hook1', 2, 0), ('hook2', 4, ACT), ('hook3', 12, 0), ('hook4', 10, 0)], 0),
+    # the opponents' signature punches. The TELL frames are held long and flash.
+    ('SIG_FLURRY', [('guard2', 22, TELL), ('jab1', 2, 0), ('jab2', 2, ACT), ('jab3', 2, RST), ('jab1', 2, 0), ('jab2', 2, ACT),
+                    ('jab3', 2, RST), ('jab1', 2, 0), ('jab2', 2, ACT), ('jab3', 6, 0), ('guard0', 8, 0)], 0),
+    ('SIG_HAY',    [('hook0', 4, 0), ('haymk0', 26, TELL), ('hook1', 2, 0), ('hook2', 4, ACT), ('hook3', 16, 0), ('hook4', 12, 0)], 0),
+    ('SIG_SHELL',  [('block1', 28, TELL | GRD), ('hook1', 3, 0), ('hook2', 3, ACT), ('hook3', 14, 0), ('hook4', 10, 0)], 0),
+    ('SIG_UPPER',  [('jab0', 5, 0), ('jab1', 4, 0), ('guard0', 4, 0), ('upp1', 18, TELL), ('upp2', 2, 0), ('upp3', 4, ACT),
+                    ('upp4', 16, 0), ('upp5', 10, 0)], 0),
+    ('DAZED',  [('dazed0', 12, 0), ('dazed1', 12, 0)], 1),
 ]
-PUNCH_GLOVE = {'JAB': 'larm_glove', 'HOOK': 'larm_glove', 'UPPER': 'rarm_glove'}
+PUNCH_GLOVE = {'JAB': 'larm_glove', 'HOOK': 'larm_glove', 'UPPER': 'rarm_glove', 'POWER': 'larm_glove',
+               'SIG_FLURRY': 'larm_glove', 'SIG_HAY': 'larm_glove', 'SIG_SHELL': 'larm_glove', 'SIG_UPPER': 'rarm_glove'}
 
 # skin tones (lit, shaded), NGPC 4-bit RGB
 TONES = [((15, 13, 11), (13, 10, 8)), ((15, 12, 9), (12, 9, 6)), ((13, 10, 7), (10, 7, 4)),
@@ -215,10 +232,10 @@ TEAM = {'red': (15, 2, 2), 'blue': (2, 5, 15)}
 
 # ------------------------------------------------------------------ build frames
 def cut(idx):
-    """4x6 tiles from a 32x48 index image; returns list of 24 tuples (or None if empty)"""
+    """5x7 tiles from a 40x56 index image; returns list of 35 tuples (or None if empty)"""
     out = []
-    for r in range(6):
-        for c in range(4):
+    for r in range(FH // 8):
+        for c in range(FW // 8):
             t = idx[r * 8:(r + 1) * 8, c * 8:(c + 1) * 8]
             out.append(None if not t.any() else tuple(int(v) for v in t.flatten()))
     return out
@@ -240,7 +257,9 @@ def union(bs):
     bs = [b for b in bs if b]
     return (min(b[0] for b in bs), min(b[1] for b in bs), max(b[2] for b in bs), max(b[3] for b in bs))
 
-BUILDS = [('LIGHT', dict(w=0.84, h=0.95, a=1.0)), ('MIDDLE', dict(w=1.0, h=1.0, a=1.0)), ('HEAVY', dict(w=1.22, h=1.05, a=1.06))]
+BUILDS = [('LIGHT', dict(w=0.84, h=0.95, a=1.0)), ('MIDDLE', dict(w=1.0, h=1.0, a=1.0)), ('HEAVY', dict(w=1.22, h=1.05, a=1.06)),
+          # opponents only: a tall rangy one and a short wide one
+          ('TALL', dict(w=0.90, h=1.08, a=1.12)), ('STOCKY', dict(w=1.30, h=0.88, a=0.92))]
 
 def build(tiles, tid, b):
     BUILD.update(b)
@@ -255,6 +274,9 @@ def build(tiles, tid, b):
                 if t not in tid:
                     tid[t] = len(tiles); tiles.append(t)
                 slots.append(tid[t])
+        a = np.array(idx)
+        if a[0].any() or a[:, 0].any() or a[:, -1].any():
+            print('  CLIPPED: %s %s (top %d left %d right %d)' % (b, name, a[0].any(), a[:, 0].any(), a[:, -1].any()))
         head = ibox(union([boxes['head'], boxes['neck']]))
         body = ibox(union([boxes['body'], boxes['shorts']]))
         poses[name] = dict(idx=idx, slots=slots, head=head, body=body, boxes=boxes)
@@ -306,7 +328,16 @@ def make_bg():
     M[14] = [(apron, PK)] * 20
     for y in range(15, 17): M[y] = [((canvas2 if (x * 3 + y) % 7 == 0 else canvas), PK) for x in range(20)]
     for y in range(17, 19): M[y] = [(skirt, PS)] * 20
-    return T, M, crowdA, crowdB
+    # the gym: a brick wall, a beam for the bag's chain, a wooden floor
+    brickA = add(['11111111', '22232223', '22232223', '22232223', '11111111', '23222322', '23222322', '23222322'])
+    beam = add(['11111111', '33333333', '33333333', '22222222', '22222222', '22222222', '33333333', '11111111'])
+    floor = add(['11111111', '11111111', '11111111', '22222222', '11111111', '11111111', '11111111', '11111111'])
+    G = [[(brickA, PS)] * 20 for _ in range(19)]
+    G[6] = [(beam, PS)] * 20
+    G[14] = [(apron, PK)] * 20
+    for y in range(15, 17): G[y] = [(floor, PK)] * 20
+    for y in range(17, 19): G[y] = [(skirt, PS)] * 20
+    return T, M, crowdA, crowdB, G
 
 FONT5 = {
  '0': ["###", "#.#", "#.#", "#.#", "#.#", "#.#", "###"], '1': [".#.", "##.", ".#.", ".#.", ".#.", ".#.", "###"],
@@ -377,13 +408,158 @@ def shadow_tiles():
         t.append(tuple(v for r in rows for v in r))
     spark = [[0] * 8 for _ in range(8)]
     for i in range(8):
-        spark[i][i] = 1; spark[i][7 - i] = 1; spark[3][i] = 2; spark[i][3] = 2
+        spark[i][i] = 2; spark[i][7 - i] = 2; spark[3][i] = 2; spark[i][3] = 2
     spark[3][3] = 3; spark[4][4] = 3; spark[3][4] = 3; spark[4][3] = 3
     t.append(tuple(v for r in spark for v in r))
     return t
 
+
+# ------------------------------------------------------------------ the referee, the ring card girl, the heavy bag
+# Rendered like the boxers but flat-coloured: 1 skin, 2 light (shirt, card), 3 dark
+# (the referee's trousers, hair and bow tie; the card girl's dress, hair and the
+# card's number). They share sprite palette 2 and are never on screen together,
+# so each one loads its own colours: black for him, red for her.
+GW, GH = 24, 56                 # figure frame: 3 x 7 tiles
+GHIP = 9
+
+def person(p, kind, S=0.85):
+    g = lambda k, d=0.0: p.get(k, d)
+    parts = []
+    hip = np.array([g('hx'), 19.0 * S + g('hy', 0.0), 0.0])
+    lean = math.radians(g('lean', 2))
+    girl = kind != 'ref'
+    legcol = 'dark'
+    if girl: legcol = 'skin'                          # a skirt, bare legs
+    lw = 3.6
+    if girl: lw = 2.8
+    for z, th, sh, nm in ((-2.2, g('bthigh', -96), g('bshin', -92), 'bleg'), (2.2, g('fthigh', -84), g('fshin', -90), 'fleg')):
+        prt, knee = limb(hip + [0, 0, z], math.radians(th), 10.2 * S, lw, legcol, nm + '_thigh'); parts.append(prt)
+        prt, ankle = limb(knee, math.radians(sh), 9.8 * S, lw * 0.85, legcol, nm + '_shin'); parts.append(prt)
+        parts.append(box(ankle + [1.2, 0.5, 0], (4.2, 2.0, 3.0), rz(0), 'dark', nm + '_shoe'))
+    spine = np.array([math.sin(lean), math.cos(lean), 0.0])
+    if girl:
+        # a fitted top over a short flared skirt
+        parts.append(box(hip + spine * 8.4 * S, (5.0, 11.0 * S, 7.0), rz(-lean), 'dark', 'body'))   # a dress: top...
+        parts.append(box(hip + spine * 0.6 * S + [0, -1.6, 0], (8.0, 6.4 * S, 8.6), rz(-lean), 'dark', 'skirt'))        # ...and skirt in one colour
+    else:
+        parts.append(box(hip + spine * 7.0 * S, (6.4, 14.0 * S, 8.6), rz(-lean), 'light', 'body'))
+    neck = hip + spine * 14.2 * S
+    parts.append(box(neck + spine * 1.0, (2.6, 2.2, 2.6), rz(-lean), 'skin', 'neck'))
+    head = neck + spine * 4.6 + [0.4, 0, 0]
+    parts.append(box(head, (5.8, 6.4, 5.6), rz(-lean), 'skin', 'head'))
+    parts.append(box(head + [-0.9, 2.6, 0], (6.0, 1.8, 5.9), rz(-lean), 'dark', 'hair'))
+    if kind == 'ref':
+        parts.append(box(neck + [1.6, -0.6, 0], (1.2, 1.4, 3.6), rz(0), 'dark', 'bowtie'))
+    else:
+        # long hair, down past the shoulders
+        parts.append(box(head + [-2.6, -3.0, 0], (2.4, 9.6, 6.2), rz(-lean), 'dark', 'hair_long'))
+        parts.append(box(head + [0.2, 2.6, 0], (5.6, 1.8, 6.2), rz(-lean), 'dark', 'fringe'))
+    sh = hip + spine * 12.4 * S
+    for z, ua, fa, nm in ((-4.6, g('rupper', -96), g('rfore', -90), 'rarm'), (4.6, g('lupper', -84), g('lfore', -86), 'larm')):
+        col = 'light' if kind == 'ref' else 'skin'          # the ref's shirt sleeves
+        prt, elbow = limb(sh + [0, 0, z], math.radians(ua), 6.0 * S, 2.6, col, nm + '_upper'); parts.append(prt)
+        prt, wrist = limb(elbow, math.radians(fa), 5.6 * S, 2.3, 'skin', nm + '_fore'); parts.append(prt)
+        parts.append(box(wrist + np.array([math.cos(math.radians(fa)), math.sin(math.radians(fa)), 0]) * 0.8, (2.2, 2.2, 2.2), rz(0), 'skin', nm + '_hand'))
+
+    return parts
+
+def render_flat(parts, W, H, ox, oy=0, shade=False):
+    img = Image.new('P', (W, H), 0)
+    d = ImageDraw.Draw(img)
+    polys = []; boxes = {}
+    for prt in parts:
+        for v, col in prt.faces:
+            X, Y, Z = project(v)
+            sx = ox + X; sy = H - 1 - oy - Y
+            b = boxes.get(prt.name); bb = (sx.min(), sy.min(), sx.max(), sy.max())
+            boxes[prt.name] = bb if b is None else (min(b[0], bb[0]), min(b[1], bb[1]), max(b[2], bb[2]), max(b[3], bb[3]))
+            p3 = np.stack([X, Y, Z], 1)
+            n = np.cross(p3[1] - p3[0], p3[2] - p3[0]); ln = np.linalg.norm(n)
+            if ln < 1e-6: continue
+            n /= ln
+            if n[2] <= 0: continue
+            if shade:            # the bag: lit leather, shaded leather, steel
+                c = 3 if col == 'dark' else (1 if np.dot(n, LIGHT) > 0.5 else 2)
+            else:
+                c = {'skin': 1, 'light': 2, 'dark': 3}[col]
+            polys.append((Z.mean(), list(zip(sx, sy)), c))
+    for _, pts, c in sorted(polys, key=lambda t: t[0]):
+        d.polygon(pts, fill=c)
+    return np.array(img, np.uint8), boxes
+
+def cutg(idx, W, H):
+    out = []
+    for r in range(H // 8):
+        for c in range(W // 8):
+            t = idx[r * 8:(r + 1) * 8, c * 8:(c + 1) * 8]
+            out.append(None if not t.any() else tuple(int(v) for v in t.flatten()))
+    return out
+
+RP = dict
+REF_POSES = [
+    ('ref_walk0', RP(fthigh=-66, fshin=-96, bthigh=-114, bshin=-104, lupper=-110, lfore=-100, rupper=-70, rfore=-80)),
+    ('ref_walk1', RP(fthigh=-110, fshin=-100, bthigh=-70, bshin=-96, lupper=-70, lfore=-80, rupper=-110, rfore=-100)),
+    ('ref_stand', RP()),
+    ('ref_up',    RP(lean=6, lupper=80, lfore=88)),                       # counting: arm up...
+    ('ref_down',  RP(lean=14, lupper=-30, lfore=-50, hy=-0.6)),            # ...and down
+    ('ref_box',   RP(lupper=-4, lfore=4, rupper=-10, rfore=0)),            # "BOX!": arms out between them
+    ('ref_wave',  RP(lupper=60, lfore=130, rupper=55, rfore=120)),          # it's over
+]
+GIRL_ARMS = dict(lupper=-50, lfore=20, rupper=-54, rfore=16, card=1)
+GIRL_POSES = [
+    ('girl_walk0', dict(GIRL_ARMS, fthigh=-78, fshin=-94, bthigh=-104, bshin=-100)),
+    ('girl_walk1', dict(GIRL_ARMS, fthigh=-100, fshin=-98, bthigh=-80, bshin=-94)),
+]
+BAG_X0 = 12                     # the bag's chain hangs from the middle of its frame
+BAG_ANGLES = [-15, -10, -5, 0, 5, 10, 15, 20, 25]       # degrees; + = swung away from you (to the right)
+
+def bag_parts(ang):
+    a = math.radians(-90 + ang)              # hanging straight down at 0
+    top = np.array([0.0, 0.0, 0.0])
+    parts = []
+    prt, end = limb(top, a, 13.0, 1.2, 'dark', 'chain'); parts.append(prt)
+    d = np.array([math.cos(a), math.sin(a), 0.0])
+    parts.append(box(end + d * 0.8, (1.6, 8.0, 8.0), rz(a), 'dark', 'cap'))
+    parts.append(box(end + d * 16.5, (30.0, 10.0, 10.0), rz(a), 'leather', 'bag'))
+    parts.append(box(end + d * 31.8, (1.4, 10.4, 10.4), rz(a), 'leather', 'base'))
+    return parts
+
+def build_figs():
+    tiles = []; tid = {}; frames = []; names = []
+    def add(idx, box_, name):
+        slots = []
+        for t in cutg(idx, GW, GH):
+            if t is None: slots.append(0xFFFF)
+            else:
+                if t not in tid: tid[t] = len(tiles); tiles.append(t)
+                slots.append(tid[t])
+        frames.append(dict(slots=slots, box=box_, idx=idx)); names.append(name)
+    for nm, p in REF_POSES:
+        idx, bx_ = render_flat(person(p, 'ref'), GW, GH, GHIP)
+        add(idx, (0, 0, 0, 0), nm)
+    for digit in '123':
+        for nm, p in GIRL_POSES:
+            idx, bx_ = render_flat(person(p, 'girl'), GW, GH, GHIP)
+            # the round card, flat on to the crowd, in her hands
+            hx0, hy0, hx1, hy1 = bx_['larm_hand']
+            cx = int(round((hx0 + hx1) / 2)); cy = int(round((hy0 + hy1) / 2)) + 1
+            cx0, cy0, cx1, cy1 = max(0, cx - 5), cy - 5, min(GW - 1, cx + 4), cy + 5
+            idx[cy0:cy1 + 1, cx0:cx1 + 1] = 3          # a red edge, so it stands out from the canvas
+            idx[cy0 + 1:cy1, cx0 + 1:cx1] = 2
+            gl = FONT5[digit]; w = len(gl[0])
+            x0 = (cx0 + cx1 + 1) // 2 - w // 2; y0 = (cy0 + cy1) // 2 - 3
+            for y, row in enumerate(gl):
+                for x, c in enumerate(row):
+                    if c == '#' and 0 <= y0 + y < GH and 0 <= x0 + x < GW: idx[y0 + y, x0 + x] = 3
+            add(idx, (0, 0, 0, 0), '%s_%s' % (nm, digit))
+    for ang in BAG_ANGLES:
+        idx, bx_ = render_flat(bag_parts(ang), GW, GH, BAG_X0, oy=GH - 1, shade=True)
+        b = bx_['bag']
+        add(idx, tuple(int(round(max(0, min(lim, v)))) for v, lim in zip(b, (GW - 1, GH - 1, GW - 1, GH - 1))), 'bag%+d' % ang)
+    return tiles, frames, names
+
 # ------------------------------------------------------------------ emit
-def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH):
+def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH, gymM, figs):
     frames = allframes[0]
     L = ['/* gpb_data.c - generated by tools/mkboxer.py. Do not edit. */', '#include "gpb_data.h"', '']
     L.append('const u16 boxer_tiles[%d][8] = {' % len(tiles))
@@ -403,6 +579,18 @@ def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH):
     for row in bgM:
         L.append('    {%s},' % ','.join('0x%04X' % ((BG_BASE + t) | (p << 9)) for t, p in row))
     L.append('};')
+    L.append('const u16 gym_map[19][20] = {')
+    for row in gymM:
+        L.append('    {%s},' % ','.join('0x%04X' % ((BG_BASE + t) | (p << 9)) for t, p in row))
+    L.append('};')
+    ftiles, fframes, fnames = figs
+    L.append('const u16 fig_tiles[%d][8] = {' % len(ftiles))
+    for t in ftiles: L.append('    {%s},' % ','.join('0x%04X' % w for w in words(t)))
+    L.append('};')
+    L.append('const FIG figs[%d] = {' % len(fframes))
+    for f, n in zip(fframes, fnames):
+        L.append('    {{%s}, {%d,%d,%d,%d}},  /* %s */' % (','.join(str(x) for x in f['slots']), *f['box'], n))
+    L.append('};')
     L.append('const u16 ui_tiles[%d][8] = {%s};' % (len(U), ','.join('{%s}' % ','.join('0x%04X' % w for w in words(t)) for t in U)))
     L.append('const u16 fx_tiles[%d][8] = {%s};' % (len(SH), ','.join('{%s}' % ','.join('0x%04X' % w for w in words(t)) for t in SH)))
     def ng(c): return c[0] | (c[1] << 4) | (c[2] << 8)
@@ -410,10 +598,24 @@ def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH):
     open(os.path.join(SRC, 'gpb_data.c'), 'w').write('\n'.join(L) + '\n')
 
     H = ['/* gpb_data.h - generated by tools/mkboxer.py. Do not edit. */', '#ifndef GPB_DATA_H', '#define GPB_DATA_H', '#include "ngpc.h"', '']
-    H.append('#define FRAME_W %d\n#define FRAME_H %d\n#define N_SLOTS 24\n#define SLOT_EMPTY 0xFFFF' % (FW, FH))
-    H.append('#define F_ACTIVE 1\n#define F_NOHIT 2\n#define F_LOW 4')
-    H.append('typedef struct { u16 slot[24]; u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; } FRAME;')
+    pool = max(sum(1 for t in f['slots'] if t != 0xFFFF) for frs in allframes for f in frs)
+    H.append('\n'.join('#define B_%s %d' % (bn, k) for k, (bn, _) in enumerate(BUILDS)))
+    H.append('#define FRAME_W %d\n#define FRAME_H %d\n#define BOX_COLS %d\n#define N_SLOTS %d\n#define BOX_POOL %d\n#define HIPX %d\n#define N_BUILDS %d\n#define SLOT_EMPTY 0xFFFF' % (FW, FH, FW // 8, (FW // 8) * (FH // 8), pool, HIPX, len(allframes)))
+    H.append('#define F_ACTIVE 1\n#define F_NOHIT 2\n#define F_LOW 4\n#define F_RESET 8\n#define F_TELL 16\n#define F_GUARD 32')
+    H.append('typedef struct { u16 slot[%d];' % ((FW // 8) * (FH // 8)) + ' u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; } FRAME;')
     H.append('typedef struct { u8 start; u8 n; u8 loop; } ANIM;')
+    ftiles, fframes, fnames = figs
+    people = [f for f, n in zip(fframes, fnames) if not n.startswith('bag')]
+    fpool = max(sum(1 for t in f['slots'] if t != 0xFFFF) for f in people)
+    bpool = max(sum(1 for t in f['slots'] if t != 0xFFFF) for f, n in zip(fframes, fnames) if n.startswith('bag'))
+    assert fpool <= 13, fpool
+    H.append('typedef struct { u16 slot[%d]; u8 box[4]; } FIG;' % ((GW // 8) * (GH // 8)))
+    H.append('#define FIG_W %d\n#define FIG_H %d\n#define FIG_COLS %d\n#define FIG_SLOTS %d\n#define FIG_HIPX %d\n#define BAG_X0 %d' % (GW, GH, GW // 8, (GW // 8) * (GH // 8), GHIP, BAG_X0))
+    H.append('#define FIG_POOL %d\n#define BAG_POOL %d\n#define N_FIG_TILES %d' % (fpool, bpool, len(ftiles)))
+    for k, n in enumerate(fnames):
+        if n.startswith('ref_'): H.append('#define FIG_%s %d' % (n.upper(), k))
+    H.append('#define FIG_GIRL %d\n#define FIG_BAG %d\n#define N_BAG %d\n#define BAG_REST %d' % (
+        fnames.index('girl_walk0_1'), fnames.index('bag-15'), len(BAG_ANGLES), BAG_ANGLES.index(0)))
     for i, (n, s, c, lp) in enumerate(anims): H.append('#define A_%s %d' % (n, i))
     H.append('#define N_ANIM %d\n#define N_FRAMES %d\n#define N_BOXER_TILES %d' % (len(anims), len(frames), len(tiles)))
     H.append('#define BG_BASE %d\n#define N_BG %d\n#define BG_CROWD_A %d\n#define BG_CROWD_B %d' % (BG_BASE, len(bgT), crowdA, crowdB))
@@ -421,7 +623,7 @@ def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH):
     H.append('#define N_FX %d\n#define FX_SHADOW_L 0\n#define FX_SHADOW_R 1\n#define FX_SPARK 2' % len(SH))
     H.append('#define N_TONES %d' % len(TONES))
     H.append('#define FONT_CHARS "%s"' % FONT_CHARS)
-    for d in ['const u16 boxer_tiles[][8]', 'const FRAME * const build_frames[]', 'const ANIM anims[]', 'const u16 bg_tiles[][8]',
+    for d in ['const u16 gym_map[19][20]', 'const u16 fig_tiles[][8]', 'const FIG figs[]', 'const u16 boxer_tiles[][8]', 'const FRAME * const build_frames[]', 'const ANIM anims[]', 'const u16 bg_tiles[][8]',
               'const u16 bg_map[19][20]', 'const u16 ui_tiles[][8]', 'const u16 fx_tiles[][8]', 'const u16 skin_tones[][2]']:
         H.append('extern %s;' % d)
     H.append('#endif')
@@ -459,12 +661,14 @@ if __name__ == '__main__':
         allframes.append(frames)
         sheet(frames, os.path.join(DESIGN, 'frames_%s.png' % bname.lower()))
     frames = allframes[1]
-    bgT, bgM, ca, cb = make_bg()
+    bgT, bgM, ca, cb, gymM = make_bg()
     U, bars, blank = ui_tiles()
     SH = shadow_tiles()
-    emit(tiles, allframes, anims, bgT, bgM, ca, cb, U, bars, blank, SH)
+    figs = build_figs()
+    emit(tiles, allframes, anims, bgT, bgM, ca, cb, U, bars, blank, SH, gymM, figs)
+    print('figures: %d tiles, %d frames' % (len(figs[0]), len(figs[1])))
     os.makedirs(DESIGN, exist_ok=True)
     used = sum(1 for f in frames for s in f['slots'] if s != 0xFFFF)
     print('poses %d, frames %d, unique boxer tiles %d (%d bytes), slots used %d of %d' % (
-        len(poses), len(frames), len(tiles), len(tiles) * 16, used, len(frames) * 24))
+        len(poses), len(frames), len(tiles), len(tiles) * 16, used, len(frames) * (FW // 8) * (FH // 8)))
     print('max sprites in one frame: %d' % max(sum(1 for s in f['slots'] if s != 0xFFFF) for f in frames))

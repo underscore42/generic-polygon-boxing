@@ -192,12 +192,35 @@ Only the frame on screen is in tile RAM. When a boxer's frame changes, its 24 ti
 
 The opponent faces left, so its frames are drawn mirrored. The K2GE flips each 8×8 sprite on its own, so mirroring a 4-wide boxer also means placing the sprite columns in reverse order. The game does this when it lays out the 24 sprites.
 
+## 10b. Added after the first playable build
+
+- **Signature punches and tells.** Each opponent has one: Kid Comet's flurry (three
+  jabs), Big Ruck's haymaker, Ironsides' shell (guard up, then a hook), the
+  Champion's feint into an uppercut. The tell is a long hold on the wind-up
+  frame while his palette flashes white. Dodged or blocked, he is dazed for
+  90 frames and every punch on him counts as a counter. Ducking slips
+  everything but an uppercut.
+- **Power bar and power punch.** Filled by landing punches (more for
+  counters), blocking, and most of all by dodging a signature. Full: A + B
+  throws a haymaker of your own that breaks a guard.
+- **Shorts and gloves colour**, seven choices; the opponents have their own and
+  swap if they'd match yours. The HUD bars follow the shorts.
+- **Referee and ring card girl.** One 13-sprite slot, drawn in front of the
+  boxers. The card girl walks the round number across the front of the ring
+  before each round; the referee walks in for a knockdown, counts with his
+  arm, moves the other boxer away, says "BOX!", and waves a knockout off.
+- **TRAIN.** A gym (brick wall, beam, no crowd) with a heavy bag on a damped
+  pendulum, 9 rendered angles. Hits, combo, best combo. Option exits.
+- **Sprite order** (lower number = in front): spark, referee/card girl, you,
+  him, shadows. Matches the PC sim; check on hardware.
+
 ## 11. Open questions (test before building on them)
 
 1. **Tiles 256–511** work? (Shared with the Pizza Between Friends test ROM.)
 2. **Sprite palettes 4–15** safe? If yes, gloves and shorts get their own palette (any colour), and skin keeps all three of its slots.
-3. **Sprite H-flip** behaves as expected with 24 unchained sprites per boxer. A one-screen test: one boxer drawn both ways.
+3. **Sprite H-flip** behaves as expected with up to 22 unchained sprites per boxer. A one-screen test: one boxer drawn both ways.
 4. **Sound:** punches, the bell, the crowd and the count need a short effect set. Check what the shared sound driver can layer.
+5. **Sprite priority:** lower sprite numbers in front, as the sim assumes? If not, reverse the order in `main.c`.
 
 ## 12. Build order
 
