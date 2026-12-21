@@ -6,3 +6,4 @@ build/
 *.map
 *.lst
 __pycache__/
+lib/
