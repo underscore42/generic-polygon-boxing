@@ -211,8 +211,11 @@ The opponent faces left, so its frames are drawn mirrored. The K2GE flips each 8
   arm, moves the other boxer away, says "BOX!", and waves a knockout off.
 - **TRAIN.** A gym (brick wall, beam, no crowd) with a heavy bag on a damped
   pendulum, 9 rendered angles. Hits, combo, best combo. Option exits.
-- **Sprite order** (lower number = in front): spark, referee/card girl, you,
-  him, shadows. Matches the PC sim; check on hardware.
+- **Konami code** on the title: your shorts and gloves go pink and you box in a
+  tutu (two sprites at your hips, placed from each frame's hip point). It
+  toggles. That uses the last two sprites: all 64 are now spoken for.
+- **Sprite order** (lower number = in front): spark, referee/card girl, tutu,
+  you, him, shadows. Matches the PC sim; check on hardware.
 
 ## 11. Open questions (test before building on them)
 

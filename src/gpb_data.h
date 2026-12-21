@@ -22,7 +22,7 @@
 #define F_RESET 8
 #define F_TELL 16
 #define F_GUARD 32
-typedef struct { u16 slot[42]; u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; } FRAME;
+typedef struct { u16 slot[42]; u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; u8 hip[2]; } FRAME;
 typedef struct { u8 start; u8 n; u8 loop; } ANIM;
 typedef struct { u16 slot[21]; u8 box[4]; } FIG;
 #define FIG_W 24
@@ -74,10 +74,11 @@ typedef struct { u16 slot[21]; u8 box[4]; } FIG;
 #define T_BAR0 46
 #define T_BARR0 55
 #define T_BLANK 64
-#define N_FX 3
+#define N_FX 5
 #define FX_SHADOW_L 0
 #define FX_SHADOW_R 1
 #define FX_SPARK 2
+#define FX_TUTU 3
 #define N_TONES 6
 #define FONT_CHARS "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ/ :.+-'!<>"
 extern const u16 gym_map[19][20];

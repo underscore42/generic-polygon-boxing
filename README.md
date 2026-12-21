@@ -96,4 +96,6 @@ tools/sim/build.sh && AUTO=1 SECS=60 EVERY=4 /tmp/gpb-sim/sim
 
 See [DESIGN.md](DESIGN.md) for the full design.
 
+The title screen knows the Konami code. You'll look fabulous.
+
 *If not obvious, I'm using modern tools: AI-assisted development.*

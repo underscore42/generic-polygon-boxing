@@ -1,4 +1,4 @@
-/* sound.h - sound effects (table shared with WipeOut Pocket) (Studio So Not Kansai) */
+/* sound.h - sound effects: the WipeOut Pocket table plus the boxing set (Studio So Not Kansai) */
 #ifndef SOUND_H
 #define SOUND_H
 #include "ngpc.h"
@@ -22,7 +22,14 @@
 #define SFX_OK       15    /* menu select */
 #define SFX_WALL     16    /* wall scrape */
 #define SFX_SHIELD   17    /* shield up */
-#define N_SFX        17
+/* the boxing set */
+#define SFX_BELL     18    /* the ring bell: one ding */
+#define SFX_JAB      19    /* a jab landing: short, light thud */
+#define SFX_THUMP    20    /* a hook or uppercut landing: the "umpf" */
+#define SFX_HEAVY    21    /* power punch, signature punch, body on the canvas */
+#define SFX_BLOCK    22    /* glove on glove */
+#define SFX_BELL2    23    /* the bell's clang, played the frame after SFX_BELL */
+#define N_SFX        23
 
 void sound_init(void);
 void sfx(u8 id);           /* ask for an effect this frame (highest priority wins) */

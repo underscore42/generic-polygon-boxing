@@ -50,8 +50,9 @@
    then you, then him, then the shadows at the back */
 #define SPR_SPARK     0
 #define SPR_FIG       1                         /* the referee or the card girl, up to 13 sprites */
-#define SPR_BOXER(i)  ((u8)(14 + (i) * BOX_POOL))  /* only a frame's non-empty tiles use sprites */
-#define SPR_SHADOW    ((u8)(14 + BOX_POOL * 2))
+#define SPR_TUTU      14                        /* two sprites: the Konami code */
+#define SPR_BOXER(i)  ((u8)(16 + (i) * BOX_POOL))  /* only a frame's non-empty tiles use sprites */
+#define SPR_SHADOW    ((u8)(16 + BOX_POOL * 2))   /* 4 shadows: 16 + 44 + 4 = all 64 */
 
 #define DOWN_REACH 26          /* how far a knocked-down boxer reaches behind his hips */
 #define FEET      128          /* screen y of the boxers' feet */
@@ -123,6 +124,14 @@ typedef struct {
 static BOXER bx[2];
 static u8 mode, round_no, opp, wclass, tone_sel, col_sel, msg_t, spark_t, result, bell_t;
 static u8 menu_sel, sel_row;
+static u8 bell_n, bell_gap, bell_clang;   /* dings still to ring, frames to the next */
+static void ring_bell(u8 n) { bell_n = n; bell_gap = 0; }
+static void bell_tick(void) {
+    /* one new effect per frame, so the clang goes the frame after the tone */
+    if (bell_clang) { sfx(SFX_BELL2); bell_clang = 0; }
+    if (bell_gap) { bell_gap--; return; }
+    if (bell_n) { sfx(SFX_BELL); bell_clang = 1; bell_n--; bell_gap = 14; }
+}
 static u8 sec_left;
 static u16 sec_t, mode_tk;
 static s16 spark_x, spark_y;
@@ -147,9 +156,12 @@ static const u8 P_SWING[5] = { 40, 80, 56, 80, 180 };   /* how hard each one swi
 
 /* shorts and gloves */
 #define N_COLS 7
-static const u16 COL[N_COLS]     = { 0x022F, 0x0F52, 0x02A2, 0x00BF, 0x0A39, 0x0333, 0x0DDD };
-static const u16 COL_HUD[N_COLS] = { 0x033F, 0x0F63, 0x03C3, 0x00DF, 0x0C4B, 0x0888, 0x0EEE };
-static const char * const COL_NAME[N_COLS] = { "RED", "BLUE", "GREEN", "GOLD", "PURPLE", "BLACK", "WHITE" };
+#define C_PINK 7               /* not on the menu: the Konami code's tutu */
+static const u16 COL[N_COLS + 1]     = { 0x022F, 0x0F52, 0x02A2, 0x00BF, 0x0A39, 0x0333, 0x0DDD, 0x0B9F };
+static const u16 COL_HUD[N_COLS + 1] = { 0x033F, 0x0F63, 0x03C3, 0x00DF, 0x0C4B, 0x0888, 0x0EEE, 0x0CAF };
+static const char * const COL_NAME[N_COLS + 1] = { "RED", "BLUE", "GREEN", "GOLD", "PURPLE", "BLACK", "WHITE", "PINK TUTU" };
+static u8 tutu, konami_k;
+static const u8 KONAMI[10] = { J_UP, J_UP, J_DOWN, J_DOWN, J_LEFT, J_RIGHT, J_LEFT, J_RIGHT, J_B, J_A };
 
 /* the ladder: name, style line, skin tone, AI: preferred range, attack
    chance (/256 per decision), jab/hook/upper weights, block and duck
@@ -265,8 +277,10 @@ static void flash_boxer_pal(u8 i, u8 on) {
     else load_boxer_pal(i);
 }
 
+static void hide_sprites(u8 sbase, u8 n);
 static void hide_boxer(u8 i) {
     u8 s, n;
+    if (i == 0) hide_sprites(SPR_TUTU, 2);
     for (s = 0; s < BOX_POOL; s++) {
         n = (u8)(SPR_BOXER(i) + s);
         SPR_RAM[(u16)n * 4 + 1] = 0;
@@ -334,6 +348,16 @@ static void draw_boxer(u8 i) {
     }
     /* hide the rest of this boxer's sprites */
     for (; used < BOX_POOL; used++) SPR_RAM[(u16)(SPR_BOXER(i) + used) * 4 + 1] = 0;
+    /* the tutu, round your hips */
+    if (i == 0) {
+        if (tutu) {
+            if (b->dir > 0) sx = (s16)(b->x - HIPX + f->hip[0] - 8);
+            else sx = (s16)(b->x + HIPX - f->hip[0] - 8);
+            sy = (s16)(FEET - FRAME_H + f->hip[1] - 9);
+            spr(SPR_TUTU, FX_BASE + FX_TUTU, sx, sy, 0, 0);
+            spr(SPR_TUTU + 1, FX_BASE + FX_TUTU + 1, (s16)(sx + 8), sy, 0, 0);
+        } else hide_sprites(SPR_TUTU, 2);
+    }
     /* shadow under the feet */
     spr((u8)(SPR_SHADOW + i * 2), FX_BASE + FX_SHADOW_L, (s16)(b->x - 6), (s16)(FEET - 5), 3, 0);
     spr((u8)(SPR_SHADOW + i * 2 + 1), FX_BASE + FX_SHADOW_R, (s16)(b->x + 2), (s16)(FEET - 5), 3, 0);
@@ -563,7 +587,7 @@ static void knockdown(u8 d) {
     b->getup_at = (u8)(3 + b->kd * 2 + (rand8() & 3U));
     go(d, S_DOWN);
     ref_call(d);
-    sfx(SFX_FINISH);
+    sfx(SFX_HEAVY);
 }
 
 static void check_hit(u8 a) {
@@ -599,7 +623,7 @@ static void check_hit(u8 a) {
             go(d, S_HIT);
             if (D->dir > 0) D->sub = (s16)(D->sub - 96); else D->sub = (s16)(D->sub + 96);
             move_x(d, 0);
-            sfx(SFX_MINEHIT);
+            sfx(SFX_HEAVY);
             spark_t = 10;
             return;
         }
@@ -608,7 +632,7 @@ static void check_hit(u8 a) {
         else if (D->hp > 1) D->hp--;
         if (D->dir > 0) { D->sub = (s16)(D->sub - 48); move_x(d, 0); } else { D->sub = (s16)(D->sub + 48); move_x(d, 0); }
         if (A->punch == P_SIG) add_meter(d, 12); else add_meter(d, 4);
-        sfx(SFX_BUMP);
+        sfx(SFX_BLOCK);
         spark_t = 3;
         return;
     }
@@ -636,7 +660,9 @@ static void check_hit(u8 a) {
     } else go(d, S_HIT);
     if (D->dir > 0) D->sub = (s16)(D->sub - 64); else D->sub = (s16)(D->sub + 64);
     move_x(d, 0);
-    if (A->punch == P_POWER || A->punch == P_SIG) sfx(SFX_MINEHIT); else sfx(SFX_HIT);
+    if (A->punch == P_POWER || A->punch == P_SIG || counter) sfx(SFX_HEAVY);
+    else if (A->punch == P_JAB) sfx(SFX_JAB);
+    else sfx(SFX_THUMP);
 }
 
 /* ---------------------------------------------------------------- control */
@@ -850,6 +876,7 @@ static void setup_boxer(u8 i, u8 tone, u8 team, u8 cpu, u8 bld) {
     b = &bx[i];
     b->tone = tone; b->team = team; b->cpu = cpu;
     b->col = col_sel;
+    if (!team && tutu) b->col = C_PINK;
     if (team) {
         /* the opponent's colours, unless they're yours */
         b->col = O_COL[opp];
@@ -892,7 +919,6 @@ static void start_round(void) {
     girl_x2 = -40; girl_on = 1;
     bell_t = 150;
     mode = G_FIGHT; mode_tk = 0;
-    sfx(SFX_LAP);
 }
 
 static void start_bout(void) {
@@ -918,7 +944,7 @@ static void fight_frame(void) {
             if (bell_t > 20) put_centre(4, t, 0);
             else if (bell_t > 1) { clear_row(4); put_centre(4, "BOX!", 0); }
             else clear_row(4);
-            if (bell_t == 20) sfx(SFX_GO);
+            if (bell_t == 20) ring_bell(1);          /* ding: box! */
         }
         if (girl_on) { girl_x2 = (s16)(girl_x2 + 3); if (girl_x2 > 360) girl_on = 0; }
         boxer_tick(0, 0, 0); boxer_tick(1, 0, 0);
@@ -952,7 +978,7 @@ static void fight_frame(void) {
                 /* round over: score it */
                 if (bx[0].dmg_round > bx[1].dmg_round) score_r[0]++;
                 else if (bx[1].dmg_round > bx[0].dmg_round) score_r[1]++;
-                sfx(SFX_LAP);
+                ring_bell(3);                    /* end of the round */
                 mode = G_BREAK; mode_tk = 0;
             }
         }
@@ -1004,7 +1030,7 @@ static void result_frame(void) {
         go(w, S_WIN);
         if (bx[w ^ 1U].state != S_DOWN) go((u8)(w ^ 1U), S_LOSE);
         if (dec) ref.st = RF_OFF;
-        sfx(SFX_FINISH);
+        ring_bell(5);                            /* it's over */
     }
     ref_tick();
     boxer_tick(0, 0, 0); boxer_tick(1, 0, 0);
@@ -1054,6 +1080,21 @@ static void title_frame(void) {
         done = step_anim(0);
         if (bx[0].state == S_PUNCH && done) go(0, S_IDLE);
     }
+    /* up up down down left right left right B A */
+    if (press) {
+        if (press == KONAMI[konami_k]) konami_k++;
+        else if (press == KONAMI[0]) konami_k = 1;
+        else konami_k = 0;
+        if (konami_k == 10) {
+            konami_k = 0;
+            tutu = (u8)(tutu ^ 1U);
+            sfx(SFX_FINISH);
+            clear_row(6);
+            if (tutu) put_centre(6, "TUTU!", 1);
+            setup_boxer(0, 2, 0, 1, B_MIDDLE);
+            return;                              /* that A doesn't start the game */
+        }
+    }
     if (mode_tk > 30 && (press & J_A)) { sfx(SFX_OK); mode = G_MENU; mode_tk = 0; }
 }
 
@@ -1092,7 +1133,7 @@ static void select_frame(void) {
         } else if (sel_row == 1) {
             if (press & J_LEFT) { if (tone_sel) tone_sel--; else tone_sel = N_TONES - 1; }
             else { tone_sel++; if (tone_sel >= N_TONES) tone_sel = 0; }
-        } else {
+        } else if (!tutu) {
             if (press & J_LEFT) { if (col_sel) col_sel--; else col_sel = N_COLS - 1; }
             else { col_sel++; if (col_sel >= N_COLS) col_sel = 0; }
         }
@@ -1103,9 +1144,11 @@ static void select_frame(void) {
     t[0] = (char)('1' + tone_sel); t[1] = 0;
     put_text(15, 6, t, 0);
     put_text(4, 8, "SHORTS", 0);
-    put_text(11, 8, COL_NAME[col_sel], 0);
+    if (tutu) put_text(11, 8, COL_NAME[C_PINK], 0);
+    else put_text(11, 8, COL_NAME[col_sel], 0);
     put_text(1, (u8)(4 + sel_row * 2), "<", 0); put_text(18, (u8)(4 + sel_row * 2), ">", 0);
     bx[0].tone = tone_sel; bx[0].team = 0; bx[0].col = col_sel;
+    if (tutu) bx[0].col = C_PINK;
     if (bx[0].bld != wclass) { bx[0].bld = wclass; bx[0].shown = 0xFFFFU; }
     load_boxer_pal(0);
     step_anim(0);
@@ -1217,8 +1260,11 @@ static void gym_frame(void) {
                 bag_v = (s16)(bag_v + (s16)P_SWING[bx[0].punch]);
                 spark_x = (s16)(((gx0 + gx1) >> 1) - 4); spark_y = (s16)(((gy0 + gy1) >> 1) - 4);
                 spark_t = 6;
-                if (bx[0].punch == P_POWER) { spark_t = 16; sfx(SFX_MINEHIT); }
-                else { sfx(SFX_HIT); add_meter(0, 6); }
+                if (bx[0].punch == P_POWER) { spark_t = 16; sfx(SFX_HEAVY); }
+                else {
+                    if (bx[0].punch == P_JAB) sfx(SFX_JAB); else sfx(SFX_THUMP);
+                    add_meter(0, 6);
+                }
                 gym_hits++;
                 if (gym_last < 40) gym_combo++; else gym_combo = 1;
                 if (gym_combo > gym_best) gym_best = gym_combo;
@@ -1301,6 +1347,8 @@ void main(void) {
     sound_init();
     wclass = 1; tone_sel = 2; col_sel = 0; opp = 0; round_no = 1; menu_sel = 0; sel_row = 0;
     ref.st = RF_OFF; ref.shown = 0xFFFFU; ref.buf = 0; girl_on = 0;
+    bell_n = 0; bell_gap = 0; bell_clang = 0;
+    tutu = 0; konami_k = 0;
     spark_t = 0; msg_t = 0; result = 0; bell_t = 0;
     for (i = 0; i < 2; i++) { bx[i].buf = 0; bx[i].shown = 0xFFFFU; bx[i].cpu = 0; }
     setup_boxer(0, 2, 0, 1, B_MIDDLE);
@@ -1314,6 +1362,7 @@ void main(void) {
         el = (u8)(now - vb);
         vb = now;
         if (el > 4) el = 4;
+        bell_tick();
         sfx_flush();
         for (i = 0; i < el; i++) {
             pad = JOYPAD;

@@ -1,4 +1,4 @@
-/* sound.c - Ski Plane sound effects (table shared with WipeOut Pocket).
+/* sound.c - KNS : GPB sound effects (the WipeOut Pocket table plus a boxing set).
  *
  * The SFX driver runs on the Z80, so effects cost the main CPU nothing.
  * PlaySound() writes one mailbox the Z80 reads each V-blank, so only one
@@ -38,7 +38,21 @@ static const SOUNDEFFECT game_sounds[N_SFX] = {   /* const: in ROM. See note abo
  /*14 MOVE   */ { 1,  2, 0, 0x0180,0x0040,1,0, 0x0180,0x0200,  9,4,1,0,0,15 },
  /*15 OK     */ { 1,  5, 0, 0x00C0,0x0020,1,1, 0x00A0,0x00E0, 13,2,1,0,0,15 },
  /*16 WALL   */ { 2,  2, 0, 0x0300,0x0080,1,1, 0x0280,0x0380,  8,3,1,0,0,15 },
- /*17 SHIELD */ { 1, 12, 0, 0x0080,0x0010,1,1, 0x0070,0x0090, 12,1,2,1,6,12 }
+ /*17 SHIELD */ { 1, 12, 0, 0x0080,0x0010,1,1, 0x0070,0x0090, 12,1,2,1,6,12 },
+ /* the boxing set. Tone is a divider: about 96000 / tone Hz, so a bigger
+    number is a lower note, and a positive step makes the pitch fall.
+    0x3FF (about 94 Hz) is the lowest the chip goes. */
+ /* the bell is two effects a frame apart, like a struck bell: a steady
+    ~860 Hz tone that rings out for most of a second on channel 1, and a
+    short clang ~2.7x higher on channel 2 (bells' overtones aren't in tune,
+    which is what makes them sound like metal) */
+ /*18 BELL   */ { 1, 48, 0, 0x0070,0x0001,8,1, 0x0070,0x0071, 15,1,3,0,0,15 },
+ /* punches on channel 2: start low and drop lower, fast, loud then gone */
+ /*19 JAB    */ { 2,  5, 0, 0x01C0,0x0070,1,0, 0x01C0,0x03FF, 12,3,1,0,0,15 },
+ /*20 THUMP  */ { 2,  7, 0, 0x0260,0x0060,1,0, 0x0260,0x03FF, 15,3,1,0,0,15 },
+ /*21 HEAVY  */ { 2, 16, 0, 0x0300,0x0030,1,0, 0x0300,0x03FF, 15,2,2,0,0,15 },
+ /*22 BLOCK  */ { 2,  3, 0, 0x0140,0x0060,1,0, 0x0140,0x0280, 11,4,1,0,0,15 },
+ /*23 BELL2  */ { 2, 16, 0, 0x0029,0x0001,8,1, 0x0029,0x002A, 13,2,2,0,0,15 }
 };
 
 /* which request wins a frame: bigger = more important */
@@ -52,7 +66,10 @@ static const u8 prio[N_SFX + 1] = {
     3,           /* ROLL */
     7, 9,        /* LAP FINISH */
     2, 3,        /* MOVE OK */
-    1, 4         /* WALL SHIELD */
+    1, 4,        /* WALL SHIELD */
+    9,           /* BELL */
+    6, 7, 8, 5,  /* JAB THUMP HEAVY BLOCK */
+    9            /* BELL2 */
 };
 
 static u8 pending;

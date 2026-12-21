@@ -279,7 +279,9 @@ def build(tiles, tid, b):
             print('  CLIPPED: %s %s (top %d left %d right %d)' % (b, name, a[0].any(), a[:, 0].any(), a[:, -1].any()))
         head = ibox(union([boxes['head'], boxes['neck']]))
         body = ibox(union([boxes['body'], boxes['shorts']]))
-        poses[name] = dict(idx=idx, slots=slots, head=head, body=body, boxes=boxes)
+        sb = boxes['shorts']
+        hip = (int(round(max(0, min(FW - 1, (sb[0] + sb[2]) / 2)))), int(round(max(0, min(FH - 1, sb[3])))))
+        poses[name] = dict(idx=idx, slots=slots, head=head, body=body, boxes=boxes, hip=hip)
     frames = []; anims = []
     for aname, seq, loop in ANIMS:
         start = len(frames)
@@ -288,7 +290,7 @@ def build(tiles, tid, b):
             hit = (0, 0, 0, 0)
             if flags & ACT:
                 hit = ibox(p['boxes'][PUNCH_GLOVE[aname]])
-            frames.append(dict(pose=pname, hold=hold, flags=flags, hit=hit, **{k: p[k] for k in ('slots', 'head', 'body', 'idx')}))
+            frames.append(dict(pose=pname, hold=hold, flags=flags, hit=hit, **{k: p[k] for k in ('slots', 'head', 'body', 'idx', 'hip')}))
         anims.append((aname, start, len(seq), loop))
     return frames, anims, poses
 
@@ -411,6 +413,17 @@ def shadow_tiles():
         spark[i][i] = 2; spark[i][7 - i] = 2; spark[3][i] = 2; spark[i][3] = 2
     spark[3][3] = 3; spark[4][4] = 3; spark[3][4] = 3; spark[4][3] = 3
     t.append(tuple(v for r in spark for v in r))
+    # the tutu (Konami code): a 16 x 8 frill in the shorts colour, two tiles
+    tutu = ['................',
+            '......3333......',
+            '..333333333333..',
+            '3333333333333333',
+            '3333333333333333',
+            '3.33.33.33.33.33',
+            '3..3..3..3..3..3',
+            '................']
+    for half in (0, 1):
+        t.append(tuple(0 if c == '.' else int(c) for row in tutu for c in row[half * 8:half * 8 + 8]))
     return t
 
 
@@ -568,9 +581,9 @@ def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH, 
     for (bname, _), frs in zip(BUILDS, allframes):
         L.append('const FRAME frames_%s[%d] = {' % (bname.lower(), len(frs)))
         for f in frs:
-            L.append('    {{%s}, %d, %d, {%d,%d,%d,%d}, {%d,%d,%d,%d}, {%d,%d,%d,%d}},  /* %s */' % (
+            L.append('    {{%s}, %d, %d, {%d,%d,%d,%d}, {%d,%d,%d,%d}, {%d,%d,%d,%d}, {%d,%d}},  /* %s */' % (
                 ','.join(str(s) for s in f['slots']), f['hold'], f['flags'],
-                *f['head'], *f['body'], *f['hit'], f['pose']))
+                *f['head'], *f['body'], *f['hit'], *f['hip'], f['pose']))
         L.append('};')
     L.append('const FRAME * const build_frames[%d] = {%s};' % (len(BUILDS), ','.join('frames_%s' % b.lower() for b, _ in BUILDS)))
     L.append('const ANIM anims[%d] = {%s};' % (len(anims), ','.join('{%d,%d,%d}' % (s, n, lp) for _, s, n, lp in anims)))
@@ -602,7 +615,7 @@ def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH, 
     H.append('\n'.join('#define B_%s %d' % (bn, k) for k, (bn, _) in enumerate(BUILDS)))
     H.append('#define FRAME_W %d\n#define FRAME_H %d\n#define BOX_COLS %d\n#define N_SLOTS %d\n#define BOX_POOL %d\n#define HIPX %d\n#define N_BUILDS %d\n#define SLOT_EMPTY 0xFFFF' % (FW, FH, FW // 8, (FW // 8) * (FH // 8), pool, HIPX, len(allframes)))
     H.append('#define F_ACTIVE 1\n#define F_NOHIT 2\n#define F_LOW 4\n#define F_RESET 8\n#define F_TELL 16\n#define F_GUARD 32')
-    H.append('typedef struct { u16 slot[%d];' % ((FW // 8) * (FH // 8)) + ' u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; } FRAME;')
+    H.append('typedef struct { u16 slot[%d];' % ((FW // 8) * (FH // 8)) + ' u8 hold; u8 flags; u8 head[4]; u8 body[4]; u8 hit[4]; u8 hip[2]; } FRAME;')
     H.append('typedef struct { u8 start; u8 n; u8 loop; } ANIM;')
     ftiles, fframes, fnames = figs
     people = [f for f, n in zip(fframes, fnames) if not n.startswith('bag')]
@@ -620,7 +633,7 @@ def emit(tiles, allframes, anims, bgT, bgM, crowdA, crowdB, U, bars, blank, SH, 
     H.append('#define N_ANIM %d\n#define N_FRAMES %d\n#define N_BOXER_TILES %d' % (len(anims), len(frames), len(tiles)))
     H.append('#define BG_BASE %d\n#define N_BG %d\n#define BG_CROWD_A %d\n#define BG_CROWD_B %d' % (BG_BASE, len(bgT), crowdA, crowdB))
     H.append('#define N_UI %d\n#define T_BAR0 %d\n#define T_BARR0 %d\n#define T_BLANK %d' % (len(U), bars[0], bars[9], blank))
-    H.append('#define N_FX %d\n#define FX_SHADOW_L 0\n#define FX_SHADOW_R 1\n#define FX_SPARK 2' % len(SH))
+    H.append('#define N_FX %d\n#define FX_SHADOW_L 0\n#define FX_SHADOW_R 1\n#define FX_SPARK 2\n#define FX_TUTU 3' % len(SH))
     H.append('#define N_TONES %d' % len(TONES))
     H.append('#define FONT_CHARS "%s"' % FONT_CHARS)
     for d in ['const u16 gym_map[19][20]', 'const u16 fig_tiles[][8]', 'const FIG figs[]', 'const u16 boxer_tiles[][8]', 'const FRAME * const build_frames[]', 'const ANIM anims[]', 'const u16 bg_tiles[][8]',
