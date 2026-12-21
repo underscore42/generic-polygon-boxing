@@ -1,0 +1,225 @@
+(C)Copyright TOSHIBA CORPORATION 1993-2009  All rights reserved
+
+Mon Dec 21 21:17:00 2026
+
+Toshiba Unified Linker (32) V2.0p     [Page     1]     Z:\home\gandalf\kitsilano\ngp
+Runtime option : Z:\home\gandalf\kitsilano\ngpc\devkit\ngpcbins\ngpcbins\T900\BIN\tulink.exe -la -o Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\gpb.abs Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\lcf\gpb.lcf Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\lib\system.lib Z:\home\gandalf\kitsilano\ngpc\devkit\ngpcbins\ngpcbins\T900\LIB\c900ml.lib Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_main.rel Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_gpb_data.rel Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_sound.rel Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\common_library.rel 
+
+  Command file : Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\lcf\gpb.lcf
+    memory
+    {
+    	io(RW)	: org=0x000000, len=0x000100
+    	ram(RW)	: org=0x004000, len=0x002C00
+    	rom(RX)	: org=0x200000, len=0x200000
+    }
+    
+    sections
+    {
+    	far_area	org=0x004000								: {*(f_area)}
+    	far_startup	org=0x200000								: {*(f_header)}
+    	far_const	org=org(far_startup)+sizeof(far_startup)		: {*(f_const)}
+    	far_code	org=org(far_const)+sizeof(far_const)	: {*(f_code)}
+    	far_data	org=org(far_code)+sizeof(far_code)
+    				addr=org(far_area)+sizeof(far_area)			: {*(f_data)}
+    	__DataRAM = addr(far_data);
+    }
+
+  Input files (modules)
+    Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_main.rel (main_c)
+    Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_gpb_data.rel (gpb_data_c)
+    Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_sound.rel (sound_c)
+    Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\common_library.rel (library_c)
+    Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\lib\system.lib (int_lv wave )
+
+  Link map
+    Memory     Out-sec    Attri   Base       Length     In-sec(In-file)        Information
+    ---------- ---------- ------- ---------- ---------- ---------------------- ---------------
+    io                                     0        100                        *** Gap ***
+    ram        far_area   DATA          4000         B7 f_area  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_main.rel)
+                                                                               NORMAL
+    ram        far_area   DATA          40B7          1                        *** Gap ***
+    ram        far_area   DATA          40B8          1 f_area  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_sound.rel)
+                                                                               NORMAL
+    ram        far_area   DATA          40B9          1                        *** Gap ***
+    ram        far_area   DATA          40BA          9 f_area  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\common_library.rel)
+                                                                               NORMAL
+    ram                                 40C3       2B3D                        *** Gap ***
+    rom        far_const  ROMDATA     200000        297 f_const (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_main.rel)
+                                                                               NORMAL
+    rom        far_const  ROMDATA     200297          1                        *** Gap ***
+    rom        far_const  ROMDATA     200298       8228 f_const (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_gpb_data.rel)
+                                                                               NORMAL
+    rom        far_const  ROMDATA     2084C0        166 f_const (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_sound.rel)
+                                                                               NORMAL
+    rom        far_const  ROMDATA     208626       15AC f_const (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\common_library.rel)
+                                                                               NORMAL
+    rom        far_code   CODE        209BD2       23C3 f_code  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_main.rel)
+                                                                               NORMAL
+    rom        far_code   CODE        20BF95         76 f_code  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\src_sound.rel)
+                                                                               NORMAL
+    rom        far_code   CODE        20C00B       10D5 f_code  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\common_library.rel)
+                                                                               NORMAL
+    rom        SYSLIB     CODE        20D0E0        120 SYSLIB  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\lib\system.lib)
+                                                                               NORMAL
+    rom        SYSLIB     CODE        20D200         9C SYSLIB  (Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\lib\system.lib)
+                                                                               NORMAL
+    rom                               20D29C     1F2D64                        *** Gap ***
+
+  Symbol table for Z:\home\gandalf\kitsilano\ngpc\devkit\kns-gpb\build\gpb.abs
+      Symbol       Address  In-sec   Cross-reference
+      ------------ -------- -------- --------------------------------------
+    Input module : main_c
+      _CartID        200020 f_const  
+      _CartTitle     200024 f_const  
+      _Licensed      200000 f_const  
+      _Reserved      200030 f_const  
+      _System        200022 f_const  
+      _main          20BD71 f_code   
+      _ptr           20001C f_const  
+    Input module : gpb_data_c
+      _anims         207C70 f_const  main_c   
+      _bg_map        207D70 f_const  main_c   
+      _bg_tiles      207CA0 f_const  main_c   
+      _boxer_tiles   200298 f_const  main_c   
+      _build_frames
+                     207C64 f_const  main_c   
+      _frames_heavy
+                     207140 f_const  
+      _frames_light
+                     205AF8 f_const  
+      _frames_middle
+                     20661C f_const  
+      _fx_tiles      208478 f_const  main_c   
+      _skin_tones    2084A8 f_const  main_c   
+      _ui_tiles      208068 f_const  main_c   
+    Input module : sound_c
+      _sfx           20BFAF f_code   main_c   
+      _sfx_flush     20BFEE f_code   main_c   
+      _sound_init    20BF95 f_code   main_c   
+    Input module : library_c
+      _BitmapMask    209B72 f_const  
+      _BitmapNewMask
+                     209B82 f_const  
+      _BlockCopy     20C69A f_code   
+      _ClearBitmap_2
+                     20CD0F f_code   
+      _ClearScreen   20C150 f_code   main_c   
+      _CopyBitmap    20CAAD f_code   
+      _Cos           20C7FD f_code   
+      _CpuSpeed      20C2C0 f_code   
+      _CreateBitmap
+                     20C936 f_code   
+      _CreateBitmap_2
+                     20CD32 f_code   
+      _DayNames      209B2C f_const  
+      _DrawBitmap    20CB22 f_code   
+      _DrawLine      20CB99 f_code   
+      _DrawLineHorizontal
+                     20CCD6 f_code   
+      _DrawLineVertical
+                     20CC9D f_code   
+      _DummyFunction
+                     20C00B f_code   
+      _FillScreen    20CF62 f_code   
+      _Flash         20D052 f_code   
+      _GetRandom     20C792 f_code   
+      _GetSavedData
+                     20D07F f_code   
+      _GetTile       20C24C f_code   
+      _GetTime       20C810 f_code   
+      _InitNGPC      20C048 f_code   main_c   
+      _InitialiseQRandom
+                     20C7CF f_code   
+      _InstallSoundDriver
+                     20C6BA f_code   sound_c  
+      _InstallSounds
+                     20C6DE f_code   sound_c  
+      _InstallTileSet
+                     20C5D2 f_code   
+      _InstallTileSetAt
+                     20C59F f_code   main_c   
+      _Multiply32bit
+                     20C776 f_code   
+      _NeoTracker_Driver
+                     208B76 f_const  
+      _NeoTracker_InstallDriver
+                     20C885 f_code   
+      _NeoTracker_PlayMusic
+                     20C90F f_code   
+      _NeoTracker_PlaySFX
+                     20C91F f_code   
+      _NeoTracker_SendGroup
+                     20C8BB f_code   
+      _NeoTracker_StopAll
+                     20C92F f_code   
+      _OffsetValues
+                     209BC2 f_const  
+      _PlaySound     20C753 f_code   sound_c  
+      _PrintDecimal
+                     20C34E f_code   
+      _PrintHex      20C42C f_code   
+      _PrintHex2     20C4AF f_code   
+      _PrintNumber   20C3A5 f_code   
+      _PrintString   20C546 f_code   
+      _PutBitmapTile
+                     20CA6D f_code   
+      _PutTile       20C201 f_code   
+      _QRandom       20C7D6 f_code   
+      _QuickRandomNumbers
+                     20962C f_const  
+      _QuickSetPixel
+                     20CA0E f_code   
+      _RAND_RandomData
+                       40BE f_area   
+      _RandomNumberCounter
+                       40C2 f_area   
+      _ResumeOff     20C131 f_code   
+      _SFXDriver_Z80
+                     208626 f_const  
+      _SFXInstalled
+                       40BC f_area   
+      _SeedRandom    20C761 f_code   
+      _SetAlarm      20C852 f_code   
+      _SetBackgroundColour
+                     20C5E2 f_code   
+      _SetColors     20C184 f_code   
+      _SetMoreColors
+                     20CECC f_code   
+      _SetPalette    20C1E5 f_code   
+      _SetPixel      20C991 f_code   
+      _SetPixel_2    20CDDA f_code   
+      _SetScreen     20D002 f_code   
+      _SetSprite     20C5F7 f_code   
+      _SetSpritePosition
+                     20C67B f_code   
+      _SetWake       20C82C f_code   
+      _SetWindowColor
+                     20C5EF f_code   
+      _ShiftScroll   20D01F f_code   
+      _Sin           20C7ED f_code   
+      _SineTable256
+                     209A2C f_const  
+      _Sleep         20C323 f_code   
+      _SpriteControl
+                     20C647 f_code   
+      _StopAllSound
+                     20C75B f_code   
+      _SwapPlanes    20D048 f_code   
+      _SysPlayWave   20C878 f_code   
+      _SysSetSystemFont
+                     20C137 f_code   main_c   
+      _SysShutdown   20C11B f_code   
+      _TileScreen    20CFA1 f_code   
+      _UnsetSprite   20C669 f_code   
+      _VBCounter       40BA f_area   main_c   
+      _VBInterrupt   20C00C f_code   
+      _WaitVblank    20C311 f_code   
+      _WaitVsync     20C2FA f_code   
+      _WaitVsyncHARD
+                     20C2DD f_code   
+    Input module : wave
+      WAVE_OUT       20D0E0 SYSLIB   library_c 
+    Input module : int_lv
+      INT_LV_SET     20D200 SYSLIB   wave     
+
+Linker end,No error
