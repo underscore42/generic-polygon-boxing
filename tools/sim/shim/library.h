@@ -6,7 +6,7 @@
 #define SPRITE_PLANE 3
 u8 sim_vb(void);
 #define VBCounter (sim_vb())
-void InitNGPC(void); void SysSetSystemFont(void); void ClearScreen(u8);
+void InitNGPC(void); void CpuSpeed(u8 spd); void SysSetSystemFont(void); void ClearScreen(u8);
 void InstallTileSetAt(const unsigned short T[][8], u16 L, u16 O);
 void SetColors(u8,u8,u16,u16,u16); void SetBackgroundColour(u16);
 void WaitVsync(void); void PutTile(u8,u8,u8,u8,u16);

@@ -15,7 +15,7 @@ static int vbn;
 
 /* cost table (clocks) */
 void sim_cost(int n) { sim_cycles += n; }
-void InitNGPC(void){} void SysSetSystemFont(void){} void ClearScreen(u8 p){ (void)p; }
+void InitNGPC(void){} void CpuSpeed(u8 spd){ (void)spd; } void SysSetSystemFont(void){} void ClearScreen(u8 p){ (void)p; }
 void InstallTileSetAt(const unsigned short T[][8], u16 L, u16 O){
     u16 n = (u16)(L / 8);
     if (O + n > 512) { printf("TILE OVERFLOW %u+%u\n", O, n); exit(1); }

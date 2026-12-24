@@ -173,14 +173,15 @@ static const u8 O_TONE[N_OPP]   = { 1, 4, 2, 5 };
 static const u8 O_BLD[N_OPP]    = { B_LIGHT, B_STOCKY, B_HEAVY, B_TALL };
 static const char * const B_NAME[N_BUILDS] = { "LIGHT", "MIDDLE", "HEAVY", "TALL", "STOCKY" };
 static const u8 O_RANGE[N_OPP]  = { 26, 21, 24, 27 };
-static const u8 O_ATTACK[N_OPP] = { 120, 110, 90, 130 };
+static const u8 O_ATTACK[N_OPP] = { 130, 150, 110, 140 };
 static const u8 O_JAB[N_OPP]    = { 70, 30, 50, 55 };
 static const u8 O_HOOK[N_OPP]   = { 20, 55, 30, 25 };
 static const u8 O_BLOCK[N_OPP]  = { 70, 80, 120, 170 };   /* chance to defend a punch it sees coming (/256) */
 static const u8 O_DUCK[N_OPP]   = { 90, 40, 50, 110 };    /* of the punches it defends, how many it ducks (/256) */
 static const u8 O_COUNTER[N_OPP] = { 90, 120, 160, 200 }; /* defended: hit back straight away */
 static const u8 O_COMBO[N_OPP]   = { 110, 80, 100, 150 }; /* landed: throw a follow-up */
-static const u8 O_REACT[N_OPP]  = { 10, 12, 8, 6 };
+static const u8 O_REACT[N_OPP]  = { 9, 9, 7, 6 };
+static const u8 O_PATIENCE[N_OPP] = { 45, 55, 60, 50 };  /* in range this long (frames) without a punch: throw one */
 /* signature punches: animation, damage, chance per decision (/256), cool-down (frames) */
 static const u8 O_COL[N_OPP]    = { 1, 2, 4, 3 };      /* blue, green, purple, gold */
 static const u8 O_SIG[N_OPP]    = { A_SIG_FLURRY, A_SIG_HAY, A_SIG_SHELL, A_SIG_UPPER };
@@ -285,8 +286,8 @@ static void hide_boxer(u8 i) {
         n = (u8)(SPR_BOXER(i) + s);
         SPR_RAM[(u16)n * 4 + 1] = 0;
     }
-    SPR_RAM[(u16)(SPR_SHADOW + i * 2) * 4 + 1] = 0;
-    SPR_RAM[(u16)(SPR_SHADOW + i * 2 + 1) * 4 + 1] = 0;
+    SPR_RAM[(u16)(SPR_SHADOW + (u16)i * 2) * 4 + 1] = 0;
+    SPR_RAM[(u16)(SPR_SHADOW + (u16)i * 2 + 1) * 4 + 1] = 0;
     bx[i].shown = 0xFFFFU;
 }
 
@@ -359,8 +360,8 @@ static void draw_boxer(u8 i) {
         } else hide_sprites(SPR_TUTU, 2);
     }
     /* shadow under the feet */
-    spr((u8)(SPR_SHADOW + i * 2), FX_BASE + FX_SHADOW_L, (s16)(b->x - 6), (s16)(FEET - 5), 3, 0);
-    spr((u8)(SPR_SHADOW + i * 2 + 1), FX_BASE + FX_SHADOW_R, (s16)(b->x + 2), (s16)(FEET - 5), 3, 0);
+    spr((u8)(SPR_SHADOW + (u16)i * 2), FX_BASE + FX_SHADOW_L, (s16)(b->x - 6), (s16)(FEET - 5), 3, 0);
+    spr((u8)(SPR_SHADOW + (u16)i * 2 + 1), FX_BASE + FX_SHADOW_R, (s16)(b->x + 2), (s16)(FEET - 5), 3, 0);
 }
 
 /* the referee, card girl or heavy bag: same double-buffered packing as the boxers */
@@ -584,7 +585,7 @@ static void knockdown(u8 d) {
     b->hp = 0; b->kd++;
     b->count = 0; b->count_t = 0; b->mash = 0;
     /* the CPU decides now when it will beat the count (10 = it won't) */
-    b->getup_at = (u8)(3 + b->kd * 2 + (rand8() & 3U));
+    b->getup_at = (u8)(3 + (u16)b->kd * 2 + (rand8() & 3U));
     go(d, S_DOWN);
     ref_call(d);
     sfx(SFX_HEAVY);
@@ -715,14 +716,19 @@ static void control(u8 i, u8 held, u8 hit) {
 static u8 cpu_held, cpu_hit;
 static u8 cpu_read;     /* already reacted to the punch you're throwing */
 static u8 cpu_next;     /* queued follow-up: J_A jab, J_B hook, J_B|J_UP uppercut */
+static u8 cpu_wait;     /* frames in range since his last punch */
 static void cpu_think(u8 i) {
     BOXER *b, *o;
     s16 dist;
-    u8 r, p;
+    u8 r, p, desp;
     u16 g;
     b = &bx[i]; o = &bx[i ^ 1U];
     cpu_hit = 0;
     dist = absv((s16)(o->x - b->x));
+    desp = 0;                                        /* down to his last 10%: throws everything */
+    if ((u16)b->hp * 10U <= (u16)b->hpmax) desp = 1;
+    if (b->state == S_PUNCH) cpu_wait = 0;
+    else if (dist <= (s16)O_RANGE[opp] + 6 && cpu_wait < 250U) cpu_wait++;
     /* you're down: walk off towards a neutral corner */
     if (o->state == S_DOWN || o->state == S_GETUP) {
         cpu_held = 0; cpu_next = 0; b->ai_hold = 0;
@@ -772,8 +778,9 @@ static void cpu_think(u8 i) {
     }
     if (b->ai_t) { b->ai_t--; return; }
     b->ai_t = O_REACT[opp];
+    if (desp) b->ai_t = (u8)(b->ai_t >> 1);
     /* the signature punch, now and then, from his favourite range */
-    if (b->sig_cd == 0 && b->sta > 20 && dist <= (s16)O_RANGE[opp] + 8 && rand8() < O_SIGRATE[opp]) {
+    if (b->sig_cd == 0 && (b->sta > 20 || desp) && dist <= (s16)O_RANGE[opp] + 8 && rand8() < O_SIGRATE[opp]) {
         cpu_hit = (u8)(J_A | J_B); cpu_held = 0;
         b->sig_cd = (u8)(O_SIGCD[opp] >> 2);       /* counted down every 4th frame below */
         return;
@@ -783,19 +790,22 @@ static void cpu_think(u8 i) {
     /* you missed: counter */
     if (o->state == S_PUNCH && o->hit_done == 0 && o->fr >= 3 && dist < 30 && rand8() < 140) { cpu_hit = J_B; return; }
     /* tired: back off and get some breath back */
-    if (b->sta < 20 && dist < 40) { cpu_held = away(i); b->ai_t = 10; return; }
+    if (b->sta < 8 && dist < 40 && !desp) { cpu_held = away(i); b->ai_t = 10; return; }
     /* range */
     if (dist > (s16)O_RANGE[opp] + 4) { cpu_held = toward(i); b->ai_t = 4; return; }
-    if (dist < (s16)O_RANGE[opp] - 6 && rand8() < 90) { cpu_held = away(i); b->ai_t = 6; return; }
+    if (dist < (s16)O_RANGE[opp] - 6 && !desp && rand8() < 90) { cpu_held = away(i); b->ai_t = 6; return; }
     /* attack: harder when you're tired or hurt */
     r = O_ATTACK[opp];
     if (o->sta < 25 || o->hp < (u8)(o->hpmax >> 2)) r = (u8)(r + 60U);
-    if (b->sta > 12 && rand8() < r) {
+    if (desp) { if (r < 165U) r = (u8)(r + 90U); else r = 255U; }
+    if (cpu_wait >= O_PATIENCE[opp]) r = 255U;      /* he's waited long enough */
+    if ((b->sta > 12 || (desp && b->sta > 6)) && rand8() < r) {
         r = rand8();
         if (r < O_JAB[opp]) cpu_hit = J_A;
         else if (r < (u8)(O_JAB[opp] + O_HOOK[opp])) cpu_hit = J_B;
         else { cpu_hit = J_B; cpu_held = J_UP; }
     }
+    else if (b->sta > 4 && rand8() < (u8)(r >> 1)) cpu_hit = J_A;   /* tired: keep the jab going, don't just stand there */
 }
 
 static void boxer_tick(u8 i, u8 held, u8 hit) {
@@ -847,12 +857,12 @@ static void boxer_tick(u8 i, u8 held, u8 hit) {
             if (mode != G_FIGHT) break;
             if (b->count >= 10 || b->kd >= 3) { result = (u8)(i ^ 1U); mode = G_RESULT; mode_tk = 0; ref.st = RF_WAVE; ref.t = 0; }
             else if (b->cpu && b->count >= b->getup_at) go(i, S_GETUP);
-            else if (!b->cpu && b->mash >= (u8)(6 + b->kd * 5) && b->count >= 2) go(i, S_GETUP);
+            else if (!b->cpu && b->mash >= (u8)(6 + (u16)b->kd * 5) && b->count >= 2) go(i, S_GETUP);
         }
         break;
     case S_GETUP:
         if (done) {
-            b->hp = (u8)((b->hpmax * (u8)(4 - b->kd)) >> 3);
+            b->hp = (u8)(((u16)b->hpmax * (u16)(4U - b->kd)) >> 3);
             go(i, S_IDLE);
             if (ref.st != RF_OFF) { ref.st = RF_BOX; ref.t = 0; }
         }
@@ -887,6 +897,7 @@ static void setup_boxer(u8 i, u8 tone, u8 team, u8 cpu, u8 bld) {
     b->power = W_POWER[bld]; b->speed = W_SPEED[bld]; b->bld = bld;
     b->kd = 0; b->landed = 0; b->dmg_round = 0;
     b->ai_t = 30; b->ai_hold = 0; b->buf = 0; b->shown = 0xFFFFU;
+    cpu_wait = 0;
     load_boxer_pal(i);
 }
 
@@ -925,7 +936,7 @@ static void start_bout(void) {
     setup_boxer(0, tone_sel, 0, 0, wclass);
     setup_boxer(1, O_TONE[opp], 1, 1, O_BLD[opp]);
     /* later opponents are a bit tougher than their build */
-    bx[1].hpmax = (u8)(bx[1].hpmax + opp * 10U); bx[1].hp = bx[1].hpmax;
+    bx[1].hpmax = (u8)(bx[1].hpmax + (u16)opp * 10U); bx[1].hp = bx[1].hpmax;
     score_r[0] = 0; score_r[1] = 0;
     round_no = 1;
     /* the HUD bars in their shorts' colours */
@@ -1106,7 +1117,7 @@ static void menu_frame(void) {
     if (press & (u8)(J_UP | J_DOWN)) { menu_sel = (u8)(menu_sel ^ 1U); sfx(SFX_MOVE); }
     put_text(7, 6, "  FIGHT", 0);
     put_text(7, 8, "  TRAIN", 0);
-    put_text(7, (u8)(6 + menu_sel * 2), ">", 0);
+    put_text(7, (u8)(6 + (u16)menu_sel * 2), ">", 0);
     step_anim(0);
     if (bx[0].state == S_PUNCH && bx[0].t == 1) go(0, S_IDLE);
     if (mode_tk > 10 && (press & J_A)) { sfx(SFX_OK); mode = G_SELECT; mode_tk = 0; }
@@ -1146,7 +1157,7 @@ static void select_frame(void) {
     put_text(4, 8, "SHORTS", 0);
     if (tutu) put_text(11, 8, COL_NAME[C_PINK], 0);
     else put_text(11, 8, COL_NAME[col_sel], 0);
-    put_text(1, (u8)(4 + sel_row * 2), "<", 0); put_text(18, (u8)(4 + sel_row * 2), ">", 0);
+    put_text(1, (u8)(4 + (u16)sel_row * 2), "<", 0); put_text(18, (u8)(4 + (u16)sel_row * 2), ">", 0);
     bx[0].tone = tone_sel; bx[0].team = 0; bx[0].col = col_sel;
     if (tutu) bx[0].col = C_PINK;
     if (bx[0].bld != wclass) { bx[0].bld = wclass; bx[0].shown = 0xFFFFU; }
@@ -1339,6 +1350,7 @@ static void crowd(void) {
 void main(void) {
     u8 vb, now, el, i;
     InitNGPC();
+    CpuSpeed(0);                 /* full 6.144 MHz: don't trust the gear the BIOS left */
     SysSetSystemFont();
     ClearScreen(SCR_1_PLANE);
     ClearScreen(SCR_2_PLANE);

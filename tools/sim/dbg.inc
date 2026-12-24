@@ -23,6 +23,7 @@ int dbg_auto_pad(int vb) {
         switch (rand() % 4) { case 0: cool = 10; return J_A; case 1: cool = 14; return J_B; case 2: cool = 16; return J_UP | J_B; default: return 0; }
     }
     if (mode != G_FIGHT) return (vb % 40 < 3) ? J_A : 0;
+    if (getenv("PASSIVE")) { if (bx[0].state == S_DOWN) return (vb & 1) ? J_A : 0; if (dist > 24) return J_RIGHT; if (bx[1].state == S_PUNCH && bx[1].fr < 2 && (rand() & 1)) return J_LEFT; return 0; }
     if (cool) { cool--; return 0; }
     if (bx[1].state == S_PUNCH && bx[1].fr < 2 && dist < 32 && (rand() & 3) == 0) return J_LEFT;
     if (bx[0].state == S_DOWN) return (vb & 1) ? J_A : 0;
@@ -41,3 +42,32 @@ int dbg_auto_pad(int vb) {
     }
     return pad;
 }
+/* AI pace probe: punches the CPU starts, and its longest gap between punches while in range */
+static int ap_n, ap_frames, ap_gap, ap_maxgap, ap_prev;
+void dbg_pace(void) {
+    int dist;
+    if (mode != G_FIGHT) return;
+    dist = bx[1].x - bx[0].x; if (dist < 0) dist = -dist;
+    ap_frames++;
+    if (bx[1].state == S_PUNCH && ap_prev != S_PUNCH) { ap_n++; ap_gap = 0; }
+    else if (dist <= O_RANGE[opp] + 6 && bx[0].state != S_DOWN && bx[1].state != S_DOWN) { ap_gap++; if (ap_gap > ap_maxgap) ap_maxgap = ap_gap; }
+    ap_prev = bx[1].state;
+}
+void dbg_pace_report(void) {
+    if (ap_frames) printf("PACE opp %d punches/min %.1f longest wait in range %.1fs\n", opp, ap_n * 3600.0 / ap_frames, ap_maxgap / 60.0);
+}
+static int wst[16], wdist[8];
+void dbg_waitprobe(void) {
+    int dist;
+    if (mode != G_FIGHT || ap_gap < 60) return;
+    dist = bx[1].x - bx[0].x; if (dist < 0) dist = -dist;
+    wst[bx[1].state & 15]++; wdist[dist / 8 > 7 ? 7 : dist / 8]++;
+}
+void dbg_wait_report(void) { int k; printf("WAITSTATES"); for (k = 0; k < 16; k++) if (wst[k]) printf(" s%d:%d", k, wst[k]); printf(" | dist/8"); for (k = 0; k < 8; k++) printf(" %d", wdist[k]); printf(" | cpu_wait %u ai_t %u sta %u\n", cpu_wait, bx[1].ai_t, bx[1].sta); }
+static int dp_n, dp_f, dp_prev;
+void dbg_desp(void) {
+    if (mode != G_FIGHT || bx[1].state == S_DOWN || bx[1].state == S_GETUP || bx[0].state == S_DOWN) return;
+    if ((unsigned)bx[1].hp * 10U > bx[1].hpmax) { dp_prev = bx[1].state; return; }
+    dp_f++; if (bx[1].state == S_PUNCH && dp_prev != S_PUNCH) dp_n++; dp_prev = bx[1].state;
+}
+void dbg_desp_report(void) { if (dp_f) printf("LAST10 opp %d punches/min %.1f over %.1fs\n", opp, dp_n * 3600.0 / dp_f, dp_f / 60.0); }

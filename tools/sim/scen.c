@@ -2,7 +2,7 @@
    EVERY=n saves a frame every n V-blanks, AT=n saves one; LOGN=n logs; SECS=n stops. */
 #include "shim/library.h"
 #include <string.h>
-extern void dbg_state(char *b); extern int dbg_auto_pad(int vb);
+extern void dbg_state(char *b); extern int dbg_auto_pad(int vb); extern void dbg_pace(void); extern void dbg_pace_report(void); extern void dbg_waitprobe(void); extern void dbg_wait_report(void); extern void dbg_desp(void); extern void dbg_desp_report(void);
 int scenario_end = 1000000;
 static int plan_f[256], plan_b[256], nplan, plan_i, plan_t0, every, inited;
 static int env(const char *n, int d) { const char *e = getenv(n); return e ? atoi(e) : d; }
@@ -20,7 +20,8 @@ void scenario_tick(int vb) {
     char b[512];
     init();
     if (vb % env("LOGN", 60) == 0) { dbg_state(b); printf("vb %6d %s\n", vb, b); }
-    if (vb >= env("SECS", 20) * 60) scenario_end = vb;
+    dbg_pace(); dbg_waitprobe(); dbg_desp();
+    if (vb >= env("SECS", 20) * 60) { scenario_end = vb; dbg_pace_report(); dbg_wait_report(); dbg_desp_report(); }
 }
 int script_pad(int vb) {
     int f;
